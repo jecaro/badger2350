@@ -170,7 +170,7 @@ def message(title, msg, window=None):
         lines_y += 3
         error_window.line(vec2(window.x, lines_y), vec2(window.w + 10, lines_y))
 
-    error_window.font = rom_font.nope
+    error_window.font = font.nope
     tw, _ = error_window.measure_text(title)
 
     title_pos = vec2((window.x + window.w // 2) - (tw // 2), window.y + 9)
@@ -180,7 +180,7 @@ def message(title, msg, window=None):
     error_window.text(title, title_pos.x, title_pos.y)
 
     error_window.pen = color.black
-    error_window.font = rom_font.winds
+    error_window.font = font.winds
     bounds = error_window.clip
     bounds.y += 43
     bounds.x += 18
@@ -198,7 +198,7 @@ def message(title, msg, window=None):
 
     error_window.text("Okay", vec2(window.w - 39, window.h - 14))
 
-    text.draw(error_window, msg, bounds=bounds)
+    error_window.text(msg, bounds)
 
 
 def fatal_error(title, error):
@@ -234,6 +234,16 @@ builtins.OFF = image.OFF
 builtins.X2 = image.X2
 builtins.X4 = image.X4
 
+# Hoist screen.text align/overflow constants
+builtins.LEFT = image.LEFT
+builtins.CENTER = image.CENTER
+builtins.RIGHT = image.RIGHT
+builtins.TOP = image.TOP
+builtins.MIDDLE = image.MIDDLE
+builtins.BOTTOM = image.BOTTOM
+builtins.CLIP = image.CLIP
+builtins.ELLIPSES = image.ELLIPSES
+
 # Hoist display and run for clean Thonny apps
 builtins.display = display
 builtins.run = _run
@@ -247,13 +257,12 @@ builtins.fatal_error = fatal_error
 __import__(".frozen/badgeware/badge")
 __import__(".frozen/badgeware/math")
 __import__(".frozen/badgeware/text")
-__import__(".frozen/badgeware/sprite")
 __import__(".frozen/badgeware/filesystem")
 __import__(".frozen/badgeware/memory")
 __import__(".frozen/badgeware/rtc")
 State = __import__(".frozen/badgeware/state").State
 
-DEFAULT_FONT = rom_font.sins
+DEFAULT_FONT = font.sins
 
 badge.mode(LORES | VSYNC)
 badge.default_pen = color.black

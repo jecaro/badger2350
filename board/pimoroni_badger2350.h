@@ -54,6 +54,34 @@
 #define BW_SWITCH_INT    (15) // Pull up, active low
 #define BW_SWITCH_MASK   ((1 << BW_SWITCH_A) | (1 << BW_SWITCH_B) | (1 << BW_SWITCH_C) | (1 << BW_SWITCH_UP) | (1 << BW_SWITCH_DOWN))
 
+// 250 MHz - Working, but not tested on enough boards to fully verify.
+// ./build/micropython/lib/pico-sdk/src/rp2_common/hardware_clocks/scripts/vcocalc.py --cmake 250
+#define PLL_SYS_REFDIV   (1)
+#define PLL_SYS_VCO_FREQ_HZ (1500000000)
+#define PLL_SYS_POSTDIV1 (6)
+#define PLL_SYS_POSTDIV2 (1)
+#define SYS_CLK_HZ       (250000000)
+#define SYS_CLK_VREG_VOLTAGE_MIN VREG_VOLTAGE_1_20
+
+// 200 MHz - Most of our testing was done at 200MHz.
+// ./build/micropython/lib/pico-sdk/src/rp2_common/hardware_clocks/scripts/vcocalc.py --cmake 200
+/*
+#define PLL_SYS_REFDIV   (1)
+#define PLL_SYS_VCO_FREQ_HZ (1200000000)
+#define PLL_SYS_POSTDIV1 (6)
+#define PLL_SYS_POSTDIV2 (1)
+#define SYS_CLK_HZ       (200000000)
+#define SYS_CLK_VREG_VOLTAGE_MIN VREG_VOLTAGE_1_10
+*/
+
+#define SYS_CLK_VREG_VOLTAGE_AUTO_ADJUST 1
+
+// The cyw43 SPI PIO clock is clk_sys / CYW43_PIO_CLOCK_DIV_INT (a fixed divider).
+// The SDK default (2) gives 125MHz at our 250MHz clock, which is too fast for the
+// wireless chip's SPI: bus init fails, so every cyw43 GPIO read redoes a ~70ms
+// bring-up. Divide by 3 (~83MHz) so the chip is reachable when overclocked.
+#define CYW43_PIO_CLOCK_DIV_INT 3
+
 // --- RP2350 VARIANT ---
 #define PICO_RP2350A 1
 
@@ -95,6 +123,17 @@
 // pico_cmake_set_default PICO_FLASH_SIZE_BYTES = (16 * 1024 * 1024)
 #ifndef PICO_FLASH_SIZE_BYTES
 #define PICO_FLASH_SIZE_BYTES (16 * 1024 * 1024)
+#endif
+
+// --- PSRAM ---
+
+#ifndef PICO_PSRAM_CS_PIN
+#define PICO_PSRAM_CS_PIN (BW_PSRAM_CS)
+#endif
+
+pico_board_cmake_set_default(PICO_PSRAM_SIZE_BYTES, (8 * 1024 * 1024))
+#ifndef PICO_PSRAM_SIZE_BYTES
+#define PICO_PSRAM_SIZE_BYTES (8 * 1024 * 1024)
 #endif
 
 // --- Power ---

@@ -14,10 +14,20 @@ builtins = [
     "mat3",
     "pen",
     "pixel_font",
+    "vector_font",
     "vec2",
     "rect",
     "shape",
     "screen",
+# image text align / overflow constants (hoisted in badgeware.py)
+    "LEFT",
+    "CENTER",
+    "RIGHT",
+    "TOP",
+    "MIDDLE",
+    "BOTTOM",
+    "CLIP",
+    "ELLIPSES",
 
 # badgeware.py
     "display",
@@ -34,13 +44,9 @@ builtins = [
     "frnd",
 
 # text.py
-    "rom_font",
-    "load_font",
     "text",
-
-# sprite.py
-    "SpriteSheet",
-    "AnimatedSprite",
+    "add_glyph",
+    "add_sprite",
 
 # filesystem.py
     "file_exists",

@@ -46,12 +46,12 @@ state = {
 State.load("clock", state)
 
 if state["first_run"]:
-    icons = SpriteSheet("assets/icons.png", 5, 1)
+    icons = image.load("assets/icons.png").spritesheet(5, 1)
 
 # Loading all the assets.
-textclock_font = rom_font.ziplock
-dots_font = rom_font.futile
-scribble_font = rom_font.ziplock
+textclock_font = font.ziplock
+dots_font = font.futile
+scribble_font = font.ziplock
 
 palette = (color.rgb(44, 44, 44), color.rgb(44, 44, 44, 100), color.white, color.rgb(255, 255, 255, 100))
 
@@ -65,11 +65,11 @@ else:
     drawing_brush = palette[0]
 
 if state["clock_style"] == DisplayType.scribble:
-    numerals = SpriteSheet("assets/scribble_num.png", 10, 1)
+    numerals = image.load("assets/scribble_num.png").spritesheet(10, 1)
     background = image.load("assets/scribble_bg.png")
     clock_dots = image.load("assets/scribble_dots.png")
 elif state["clock_style"] == DisplayType.sevenseg:
-    numerals = SpriteSheet("assets/digital_num.png", 10, 1)
+    numerals = image.load("assets/digital_num.png").spritesheet(10, 1)
     background = None
     clock_dots = image.load("assets/digital_dots.png")
 
@@ -163,14 +163,14 @@ def display_time():
     # For the scribble and seven segment displays, we're reusing the same variables
     # for numerals, dots etc and just loading different files into them to save memory.
     elif state["clock_style"] == DisplayType.scribble:
-        numerals = SpriteSheet("assets/scribble_num.png", 10, 1)
+        numerals = image.load("assets/scribble_num.png").spritesheet(10, 1)
         background = image.load("assets/scribble_bg.png")
         clock_dots = image.load("assets/scribble_dots.png")
         screen.font = scribble_font
         draw_scribble_clock(currenttime)
 
     elif state["clock_style"] == DisplayType.sevenseg:
-        numerals = SpriteSheet("assets/digital_num.png", 10, 1)
+        numerals = image.load("assets/digital_num.png").spritesheet(10, 1)
         clock_dots = image.load("assets/digital_dots.png")
         background = None
         draw_sevenseg_clock(currenttime)
@@ -427,7 +427,7 @@ def draw_text_clock(currenttime):
     # First of all we're making a list of lists containing all of the words that are
     # going on the screen.
     words = [["it", "is", "about", "half", "twenty"],
-             ["quarter", "ten\n", "five\n", "past", "to"],
+             ["quarter", "ten_", "five_", "past", "to"],
              ["one", "two", "three", "four", "five"],
              ["six", "seven", "eight", "nine", "ten"],
              ["eleven", "twelve", "o'clock", "on"],
@@ -448,16 +448,15 @@ def draw_text_clock(currenttime):
 
     # Depending on that, we just do a bunch of checks to decide which words
     # to put into which variables.
-    # The newlines on the "five\n" and "ten\n" don't do anything or change
-    # the way the string is displayed, but it makes it a different string
-    # from the "hour" five and ten later on so they don't get mixed up.
+    # The '_' on the "five_" and "ten_" are there to differentiate the minutes
+    # from the hour number. The underscore is stripped before being displayed.
     # If something needs to be lit we just add it to displayed_time.
     if minutes == 0 or minutes == 12:
         displayed_time.append("o'clock")
     if minutes == 1 or minutes == 11 or minutes == 5 or minutes == 7:
-        displayed_time.append("five\n")
+        displayed_time.append("five_")
     if minutes == 2 or minutes == 10:
-        displayed_time.append("ten\n")
+        displayed_time.append("ten_")
     if minutes == 3 or minutes == 9:
         displayed_time.append("quarter")
     if minutes == 4 or minutes == 8 or minutes == 5 or minutes == 7:
@@ -540,20 +539,21 @@ def draw_text_clock(currenttime):
     # After each word we move the x drawing position along by the word's width, plus a spacing
     # calculated by measuring all the words together, subtracting that from the screen width
     # and dividing the result by the number of words so that they're evenly spaced.
+    # We NEED to remoive any "_" of the string before calculating and displaying.
     for line in words:
         spaces = len(line) - 1
-        textwidth = screen.measure_text("".join(line))
+        textwidth = screen.measure_text("".join(line).replace("_", ""))
         x_spacing = (screen.width - (2 * border) - textwidth[0]) / spaces
 
         x = border
         for word in line:
             if word in displayed_time:
                 screen.pen = drawing_brush
-                displayed_time.remove(word)
             else:
                 screen.pen = faded_brush
-            screen.text(word, x, y)
-            x += screen.measure_text(word)[0]
+            displayed_word = word.replace("_", "")
+            screen.text(displayed_word, x, y)
+            x += screen.measure_text(displayed_word)[0]
             x += round(x_spacing)
 
         y += line_height[1] + y_spacing
@@ -620,9 +620,8 @@ def update():
     # This starts the chain of connecting to the WiFi and pulling the correct time.
     elif badge.pressed(BUTTON_B) or time.gmtime()[0] <= 2021:
         user_message("Please Wait!", ["Connecting to WiFi..."])
-        wifi.connect()
         # Block until WiFi is connected or an error occurs
-        while not wifi.tick():
+        while not wifi.connect():
             pass
         if update_time(REGION, TIMEZONE) is False:
             user_message("Error!", ["Unable to get time", "from NTP server."])
@@ -650,7 +649,8 @@ def update():
 
     # We then get the current time, and set an RTC alarm to wake up at the start of
     # the next minute and run all this again, so the clock can update.
-    rtc.set_alarm(minutes=1)
+    currentsecond = rtc.datetime()[5]
+    rtc.set_alarm(seconds=60 - currentsecond)
     display_time()
 
     # Update the screen

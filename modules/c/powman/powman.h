@@ -19,6 +19,8 @@
 #include "hardware/i2c.h"
 #include "hardware/resets.h"
 #include "hardware/pwm.h"
+#include "hardware/psram.h"
+#include "hardware/xip_cache.h"
 
 // For machine_pin_find
 #include "machine_pin.h"
@@ -56,3 +58,4 @@ bool psram_cs1_pullup_check(void);
 void powman_init();
 int powman_setup_gpio_wakeup(int hw_wakeup, int gpio, bool edge, bool high, uint64_t timeout_ms);
 int powman_off(void);
+void powman_reset_into_msc(void);

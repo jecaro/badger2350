@@ -6,7 +6,7 @@ import powman
 import binascii
 
 MODEL = os.uname().machine[9:-17].lower()
-UID = binascii.hexlify(machine.unique_id()).decode("ASCII")
+UID = binascii.hexlify(machine.unique_id()).decode("ascii")
 
 builtins.LORES = 0b00
 builtins.HIRES = 0b01
@@ -34,6 +34,8 @@ SENSE_1V1 = machine.ADC(machine.Pin.board.SENSE_1V1)
 
 BAT_MAX = 4.10
 BAT_MIN = 3.00
+
+TEXT_START = vec2(0, 0)
 
 conversion_factor = 3.3 / 65536
 
@@ -104,6 +106,7 @@ class Badge():
             screen.pen = self.default_clear
             screen.clear()
         screen.pen = self.default_pen
+        screen.cursor = TEXT_START
         return True
 
     def update(self):
@@ -138,16 +141,17 @@ class Badge():
         if MODEL == "tufty":
             display.fullres(bool(mode & HIRES))
             display.set_vsync(bool(mode & VSYNC))
+            display.set_framerate(90)
 
         elif MODEL == "badger":
             display.blocking(not bool(self._current_mode & NON_BLOCKING))
             display.speed((self._current_mode >> 4) & 0xf)
 
         if MODEL == "tufty" or getattr(builtins, "screen", None) is None:
-            font = getattr(getattr(builtins, "screen", None), "font", None)
+            prev_font = getattr(getattr(builtins, "screen", None), "font", None)
             brush = getattr(getattr(builtins, "screen", None), "pen", None)
             builtins.screen = image(display.WIDTH, display.HEIGHT, memoryview(display))
-            screen.font = font if font is not None else rom_font.sins
+            screen.font = prev_font if prev_font is not None else font.sins
             screen.pen = brush if brush is not None else self.default_pen
 
         return None

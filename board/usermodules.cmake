@@ -16,25 +16,26 @@ list(APPEND CMAKE_MODULE_PATH "${PIMORONI_PICO_PATH}/micropython/modules")
 # Allows us to find downstream /modules/c/*/
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/..")
 
-set(PNGDEC_DIR "${CMAKE_CURRENT_LIST_DIR}/../modules/c/pngdec")
-set(JPEGDEC_DIR "${CMAKE_CURRENT_LIST_DIR}/../modules/c/jpegdec")
-
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 17)
+
+# PicoVector & MicroPython bindings
+# Rasterise/blur on core1 (PV_DUAL_CORE is off by default in picovector-micropython).
+set(PV_DUAL_CORE ON)
+find_package(PICOVECTOR_MICROPYTHON CONFIG REQUIRED)
+
+# Build picovector for Badger 2350
+target_compile_definitions(usermod_picovector INTERFACE BADGER=1)
+
+# Badgeware input module
+include(modules/c/input/micropython)
 
 # Essential
 include(pimoroni_i2c/micropython)
 
+# Badger display driver
 include(modules/c/ssd1680/micropython)
-include(modules/c/picovector/micropython)
 
-# Build picovector for Pico
-target_compile_definitions(usermod_picovector INTERFACE BADGER=1 PICO=1)
-
-# Build jpegdec for Pico
-target_compile_definitions(jpegdec PRIVATE PICO_BUILD)
-
-include(qrcode/micropython/micropython)
 
 # Sensors & Breakouts
 include(micropython-common-breakouts)
@@ -52,8 +53,8 @@ target_compile_definitions(usermod_sleep INTERFACE BADGER=1)
 # C++ Magic Memory
 include(cppmem/micropython)
 
-# Disable build-busting C++ exceptions
-include(micropython-disable-exceptions)
+# Drop the C++ demangler from the uncaught-exception path
+include(cxx_terminate/micropython)
 
 # Must call `enable_ulab()` to enable
 include(micropython-common-ulab)

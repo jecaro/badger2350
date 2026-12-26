@@ -46,3 +46,7 @@ venv
 .DS_Store
 .ccls-cache/*
 /scratch
+
+# Python bytecode cache
+__pycache__/
+*.pyc

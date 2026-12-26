@@ -1,12 +1,14 @@
 export TERM=${TERM:="xterm-256color"}
 
-# cache buster: 2025-10-08
+# cache buster: 2026-08-27
 
 MICROPYTHON_FLAVOUR="pimoroni"
-MICROPYTHON_VERSION="bw-1.27.0"
+MICROPYTHON_VERSION="bw-1.29.0-gc"
 
 PIMORONI_PICO_FLAVOUR="pimoroni"
-PIMORONI_PICO_VERSION="37a1b6500f77924b2a3287009734bb24d4809bf1"
+PIMORONI_PICO_VERSION="f5ad5244cff915d69cacd006fd3ccd71935b591e"
+
+PIMORONI_PICOVECTOR_VERSION="v3.1.0"
 
 PY_DECL_VERSION="v0.0.5"
 DIR2UF2_VERSION="v0.1.0"
@@ -34,6 +36,13 @@ function ci_pimoroni_pico_clone {
     git -C "$CI_BUILD_ROOT/pimoroni-pico" submodule update --init
 }
 
+function ci_pimoroni_picovector_clone {
+    log_inform "Using Pimoroni PicoVector pimoroni/$PIMORONI_PICOVECTOR_VERSION"
+    git clone https://github.com/pimoroni/picovector-micropython "$CI_BUILD_ROOT/picovector-micropython"
+    git -C "$CI_BUILD_ROOT/picovector-micropython" checkout $PIMORONI_PICOVECTOR_VERSION
+    git -C "$CI_BUILD_ROOT/picovector-micropython" submodule update --init
+}
+
 function ci_micropython_clone {
     log_inform "Using MicroPython $MICROPYTHON_FLAVOUR/$MICROPYTHON_VERSION"
     git clone https://github.com/$MICROPYTHON_FLAVOUR/micropython "$CI_BUILD_ROOT/micropython"
@@ -46,6 +55,7 @@ function ci_micropython_clone {
     git -C "$CI_BUILD_ROOT/micropython" submodule update --init lib/tinyusb
     git -C "$CI_BUILD_ROOT/micropython" submodule update --init lib/btstack
     git -C "$CI_BUILD_ROOT/micropython/lib/pico-sdk" apply "$CI_PROJECT_ROOT/ci/pico-sdk-crt0-startup-rosc.patch"
+    git -C "$CI_BUILD_ROOT/micropython/lib/cyw43-driver" apply "$CI_PROJECT_ROOT/ci/cyw43-driver-bounded-auth-retry.patch"
 }
 
 function ci_tools_clone {
@@ -74,13 +84,18 @@ function ci_apt_install_build_deps {
 
 function ci_install_build_deps {
     ci_apt_install_build_deps
-    python3 -m pip install littlefs-python==0.12.0
+}
+
+function ci_python_prepare {
+    python3 -m pip install -r "${CI_BUILD_ROOT}/micropython/tools/mpremote/requirements.txt"
+    python3 -m pip install -r "${CI_PROJECT_ROOT}/ci/requirements.txt"
 }
 
 function ci_prepare_all {
     ci_tools_clone
     ci_micropython_clone
     ci_pimoroni_pico_clone
+    ci_pimoroni_picovector_clone
     ci_micropython_build_mpy_cross
 }
 
@@ -126,6 +141,7 @@ function ci_cmake_configure {
     -DPICO_NO_COPRO_DIS=1 \
     -DPICOTOOL_FETCH_FROM_GIT_PATH="$TOOLS_DIR/picotool" \
     -DPIMORONI_PICO_PATH="$CI_BUILD_ROOT/pimoroni-pico" \
+    -DPICOVECTOR_MICROPYTHON_DIR="$CI_BUILD_ROOT/picovector-micropython" \
     -DPIMORONI_TOOLS_DIR="$TOOLS_DIR" \
     -DUSER_C_MODULES="$MICROPY_BOARD_DIR/usermodules.cmake" \
     -DMICROPY_BOARD_DIR="$MICROPY_BOARD_DIR" \
@@ -145,7 +161,7 @@ function ci_cmake_build {
 
     BUILD_DIR="$CI_BUILD_ROOT/build-$BOARD"
     ccache --zero-stats || true
-    cmake --build $BUILD_DIR -j 2
+    cmake --build $BUILD_DIR -j 2 || return $?
     ccache --show-stats || true
 
     if [ -z ${CI_RELEASE_FILENAME+x} ]; then

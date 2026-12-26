@@ -1,5 +1,7 @@
 
 #include "powman.h"
+#include "py/parse.h"
+#include "picovector_working_buffer.h"  // shared scratch pool, reused as the parser arena
 
 static powman_power_state off_state;
 static powman_power_state on_state;
@@ -116,12 +118,23 @@ void pcf85063_wakeup_init(uint8_t period) {
 }
 
 void powman_init() {
-    uint64_t abs_time_ms = 1746057600000; // 2025/05/01 - Milliseconds since epoch
+    uint64_t min_time_ms = 1746057600000; // 2025/05/01 - Milliseconds since epoch
+
+    // Never restored: PSRAM holds the MicroPython heap and is unmapped below, so no
+    // handler may run between here and the core powering off.
+    save_and_disable_interrupts();
 
     clear_double_tap_flag();
 
     // Run everything from pll_usb pll and stop pll_sys
     set_sys_clock_48mhz();
+
+    // QMI_M1_TIMING.MAX_SELECT bounds PSRAM CS-low in clk_sys cycles, so the drop above
+    // stretches it past the 8us the part allows. Re-derive it as machine.freq() does.
+    if (psram_is_available()) {
+        psram_configure_params(PICO_DEFAULT_PSRAM_MAX_FREQ, PICO_DEFAULT_PSRAM_MAX_SELECT, PICO_DEFAULT_PSRAM_MIN_DESELECT);
+        psram_reinitialize();
+    }
 
     // Set up GPIO for optimum power consumption
     for (int i = 0; i < NUM_BANK0_GPIOS; ++i) {
@@ -190,9 +203,11 @@ void powman_init() {
         USB_USBPHY_DIRECT_OVERRIDE_DM_PULLDN_EN_OVERRIDE_EN_BITS | USB_USBPHY_DIRECT_OVERRIDE_DP_PULLDN_EN_OVERRIDE_EN_BITS | USB_USBPHY_DIRECT_OVERRIDE_DP_PULLUP_EN_OVERRIDE_EN_BITS |
         USB_USBPHY_DIRECT_OVERRIDE_DM_PULLUP_HISEL_OVERRIDE_EN_BITS | USB_USBPHY_DIRECT_OVERRIDE_DP_PULLUP_HISEL_OVERRIDE_EN_BITS;
 
-    // start powman and set the time
+    // start powman, keeping any time already set by NTP or the host
     powman_timer_start();
-    powman_timer_set_ms(abs_time_ms);
+    if (powman_timer_get_ms() < min_time_ms) {
+        powman_timer_set_ms(min_time_ms);
+    }
 
     // Allow power down when debugger connected
     powman_set_debug_power_request_ignored(true);
@@ -210,12 +225,19 @@ void powman_init() {
 
 bool __no_inline_not_in_flash_func(psram_cs1_pullup_check)(void) {
     uint32_t intr_stash = save_and_disable_interrupts();
+    xip_cache_clean_all();
     gpio_init(BW_PSRAM_CS);                         // Init to SIO / IN
     gpio_set_pulls(BW_PSRAM_CS, false, true);       // Pull down
-    sleep_us(100);
+    busy_wait_us(100);
     bool pin_state = gpio_get(BW_PSRAM_CS) == 1;    // Check if pin is strongly pulled up
     gpio_set_pulls(BW_PSRAM_CS, false, false);      // Disable pulls
     gpio_set_function(BW_PSRAM_CS, GPIO_FUNC_XIP_CS1);  // Return the CS pin to the correct function
+
+    if (psram_is_available()) {
+        psram_configure_params(PICO_DEFAULT_PSRAM_MAX_FREQ, PICO_DEFAULT_PSRAM_MAX_SELECT, PICO_DEFAULT_PSRAM_MIN_DESELECT);
+        psram_reinitialize();
+    }
+
     restore_interrupts(intr_stash);
     return pin_state;
 }
@@ -256,7 +278,7 @@ int powman_setup_gpio_wakeup(int hw_wakeup, int gpio, bool edge, bool high, uint
     absolute_time_t timeout = make_timeout_time_ms(timeout_ms);
     if (gpio_get(gpio) == high) {
         while(gpio_get(gpio) == high) {
-            sleep_ms(10);
+            busy_wait_ms(10);
             if(time_reached(timeout)) return -1;
         }
     }
@@ -358,6 +380,7 @@ static inline void latch_inputs(void) {
 static inline void setup_system(void) {
     i2c_enable();
     pcf85063_disable_interrupt();
+    mp_parse_set_arena(PicoVector_working_buffer, working_buffer_size);
 }
 
 static int64_t alarm_clear_double_tap(alarm_id_t id, __unused void *user_data) {
@@ -370,6 +393,22 @@ void shipping_mode() {
     int rc = powman_off();
     hard_assert(rc == PICO_OK);
     hard_assert(false); // should never get here!
+}
+
+// Enter USB Mass Storage mode from a *clean* boot rather than running it inline
+// on top of the live badge framework (wifi/bt/display all still holding
+// resources).
+//
+// We do this by faking a double-tap: the double-tap flag lives in powman's
+// always-on CHIP_RESET register and survives a reset. We set it, then trigger a
+// watchdog reboot. On the next boot powman_startup() sees the flag set after a
+// software reset and reports a WAKE_DOUBLETAP wake reason, so main.py takes the
+// exact same path as a physical double-tap and imports _msc.
+void powman_reset_into_msc(void) {
+    set_double_tap_flag();
+    // Matches machine.reset() (watchdog_reboot with a valid stack pointer).
+    watchdog_reboot(0, SRAM_END, 0);
+    while (true) __wfi(); // should never get here!
 }
 
 void long_press_sleep() {
@@ -443,6 +482,18 @@ void handle_long_press() {
 static void __attribute__((constructor)) powman_startup(void) {
     setup_gpio(false);
     latch_inputs();
+
+    // A watchdog/software reboot with the double-tap flag already set is a
+    // deliberate request to enter a double-tap mode (e.g. the mass_storage app
+    // sets the flag then calls machine.reset() to reboot cleanly into USB Mass
+    // Storage mode). Report it as a double-tap so main.py takes the same path as
+    // a physical double-tap. Checked before the early watchdog return below.
+    if (watchdog_caused_reboot() && double_tap_flag_is_set()) {
+        clear_double_tap_flag();
+        powman_wake_with_doubletap = true;
+        setup_system();
+        return;
+    }
 
     // If we haven't reset via a button press we ought not to delay startup
     if (!(powman_hw->chip_reset & POWMAN_CHIP_RESET_HAD_RUN_LOW_BITS) || watchdog_caused_reboot()) {

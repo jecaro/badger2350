@@ -145,18 +145,8 @@ class Monster:
 
         return current_level.get_map_def(self.lookat_x, self.lookat_y)
 
-    # If the monster's texture is an 8-way sprite sheet, this delivers the right sprite according to
-    # its angle to the player. Otherwise just delivers the single sprite.
     def update_sprite(self):
-        if isinstance(self.spritesheet, SpriteSheet):
-            rel_pos = vec2(self.player.x - self.x, self.player.y - self.y)
-            dot_product = (rel_pos.x * self.x_vector) + (rel_pos.y * self.y_vector)
-            cross_product = (rel_pos.y * self.x_vector) - (rel_pos.x * self.y_vector)
-            view_angle = math.atan2(cross_product, dot_product)
-            texture = math.floor(((view_angle + math.pi) / (2 * math.pi)) * 7)
-            self.sprite = self.spritesheet.sprite(texture, 0)
-        else:
-            self.sprite = self.spritesheet
+        self.sprite = self.spritesheet
 
     def add_inventory(self, items):
         for item in items:
@@ -178,7 +168,7 @@ barrel = image.load("assets/barrel.png")
 ninja = image.load("assets/ninja.png")
 
 monster_db = {
-    1: (math.pi / 1.5, 0.5, 0.3, math.pi / 20, -1, "Player", behaviours.Behaviour, column, InteractionClass.NONE, None, "", []),
+    1: (1.0472, 0.5, 0.3, math.pi / 20, -1, "Player", behaviours.Behaviour, column, InteractionClass.NONE, None, "", []),
     2: (math.pi / 4, 0.25, 0.7, math.pi / 20, -2, "Pillar", behaviours.FreezeBehaviour, column, InteractionClass.EXAMINE, None, "Doric? Or Ionic? I can never remember.", []),
     3: (math.pi / 4, 0.25, 0.7, math.pi / 20, -3, "Solderbeard", behaviours.FreezeBehaviour, solderbeard, InteractionClass.SPEAK, "sb_greeting", "He's probably nicer than he smells.", []),
     4: (math.pi / 4, 0.25, 0.7, math.pi / 20, -2, "Monstera", behaviours.FreezeBehaviour, monstera, InteractionClass.EXAMINE, None, "Aah! Monsters! Oh no, wait, autocorrect. Aah! Monstera!", []),
