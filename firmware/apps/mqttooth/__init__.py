@@ -99,7 +99,7 @@ def draw_graph(
     _thick_line(graph_x, graph_y + graph_h, graph_x + graph_w, graph_y + graph_h)
 
     # Draw Y-axis ticks and labels (on right side)
-    screen.font = rom_font.teatime
+    screen.font = font.teatime
     y_range = y_max - y_min
     y_ticks = compute_y_ticks(y_min, y_max)
 
@@ -169,7 +169,7 @@ def draw_current_value(icon, value: float | None, unit: str, y_offset: int) -> N
 
     screen.blit(icon, vec2(icon_x, icon_y))
 
-    screen.font = rom_font.ignore
+    screen.font = font.ignore
     screen.pen = color.black
 
     if value is not None:
@@ -188,7 +188,7 @@ def draw_status_bar(
     """Draw the status bar at the bottom of the screen."""
     y = USABLE_HEIGHT + 2
 
-    screen.font = rom_font.sins
+    screen.font = font.sins
     screen.pen = color.black
 
     if error_message:
@@ -521,7 +521,7 @@ def display_simple(state: AppState) -> None:
     temperature = f"{data.temperature:.1f}" if data else "--.-"
     humidity = f"{data.humidity:.1f}" if data else "--.-"
 
-    screen.font = rom_font.ignore
+    screen.font = font.ignore
     x = 70
     offset_x = 50
     y = 50
